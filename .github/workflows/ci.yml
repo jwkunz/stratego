@@ -67,7 +67,7 @@ jobs:
       - run: npm run build
 
   android:
-    name: Android debug APK
+    name: Android release APK
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -90,14 +90,32 @@ jobs:
       - name: Java tests for the embedded web server
         run: ./gradlew :app:testDebugUnitTest --no-daemon
         working-directory: single/Android
+      - name: Load the release signing key
+        if: github.event_name != 'pull_request'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          test -n "$KEYSTORE_BASE64"
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "RELEASE_STORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
       - name: Build APK
-        run: ./gradlew :app:assembleDebug --no-daemon
+        env:
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: ./gradlew :app:assembleRelease --no-daemon
         working-directory: single/Android
-      - run: cp single/Android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/stratego-debug.apk"
+      - name: Collect the APK and check its signature
+        run: |
+          apk=$(ls single/Android/app/build/outputs/apk/release/app-release*.apk)
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "$apk"
+          fi
+          cp "$apk" "$RUNNER_TEMP/stratego.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: stratego-apk
-          path: ${{ runner.temp }}/stratego-debug.apk
+          path: ${{ runner.temp }}/stratego.apk
           if-no-files-found: error
 
   release:
@@ -118,7 +136,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           mv artifacts/stratego.html "stratego-$TAG.html"
-          mv artifacts/stratego-debug.apk "stratego-$TAG-debug.apk"
+          mv artifacts/stratego.apk "stratego-$TAG.apk"
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Stratego $TAG" --generate-notes \
             "stratego-$TAG.html#Stratego (single HTML file)" \
-            "stratego-$TAG-debug.apk#Stratego (Android debug APK)"
+            "stratego-$TAG.apk#Stratego (Android APK)"

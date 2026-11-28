@@ -91,8 +91,8 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 The Gradle build runs `npm run build` in `single/web/` and `server/` and bundles the pages as assets; pass
 `-PskipWebBuild` to reuse existing builds. Single player works offline; hosting and joining LAN games use the network
-(see [single/Android/README.md](single/Android/README.md) for how and what permissions). The debug APK is
-signed with the standard debug key; a Play Store release would need your own signing key.
+(see [single/Android/README.md](single/Android/README.md) for how and what permissions).
+CI signs the release APK with the key in the repository's `RELEASE_*` secrets. A local `assembleRelease` without them produces an unsigned APK.
 
 ## Multiplayer over your LAN
 
@@ -111,7 +111,7 @@ See [server/README.md](server/README.md) for details.
 ## Continuous integration and releases
 
 GitHub Actions (`.github/workflows/ci.yml`) runs on every push and pull request: it runs the web and server tests, builds
-the single-file `dist/index.html`, and builds the Android debug APK, uploading both as workflow artifacts.
+the single-file `dist/index.html`, and builds the Android release APK, uploading both as workflow artifacts.
 
 Pushing a version tag publishes a GitHub release with both files attached; CI refuses a tag that does not match the
 `VERSION` file:
